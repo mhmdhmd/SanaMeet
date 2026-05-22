@@ -1,0 +1,299 @@
+@model JitsiApp.Models.RoomViewModel
+@{
+    Layout = null;
+    var origin       = Model.JitsiOrigin;
+    var apiScriptUrl = $"{origin}/external_api.js";
+    var appOrigin    = $"{Context.Request.Scheme}://{Context.Request.Host}";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.RoomName – Meeting</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: #1a1a2e;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            font-family: system-ui, sans-serif;
+            color: #e0e0e0;
+        }
+
+        #topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 5px 16px;
+            background: #0f0f23;
+            border-bottom: 1px solid #2a2a4a;
+            flex-shrink: 0;
+            gap: 12px;
+            height: 48px;
+        }
+
+        #topbar .left  { display: flex; align-items: center; gap: 10px; }
+        #topbar .right { display: flex; align-items: center; gap: 8px; }
+
+        #topbar .logo {
+            height: 36px;
+            width:  36px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        #topbar .room-info { font-size: 14px; }
+        #topbar .room-info strong { color: #7ec8e3; }
+
+        .btn-small {
+            padding: 4px 12px;
+            font-size: 13px;
+            border: 1px solid #444;
+            border-radius: 4px;
+            cursor: pointer;
+            background: #2a2a4a;
+            color: #e0e0e0;
+            text-decoration: none;
+        }
+        .btn-small:hover { background: #3a3a5a; }
+        .btn-leave { border-color: #c0392b; color: #e74c3c; }
+        .btn-leave:hover { background: #c0392b; color: #fff; }
+
+        #invite-box {
+            display: none;
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #16213e;
+            border: 1px solid #2a4a7a;
+            border-radius: 8px;
+            padding: 24px;
+            z-index: 1000;
+            width: 440px;
+            max-width: 95vw;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+        }
+        #invite-box h3 { margin-bottom: 12px; font-size: 16px; }
+        #invite-box input {
+            width: 100%; padding: 8px;
+            background: #0f0f23; border: 1px solid #444;
+            border-radius: 4px; color: #e0e0e0;
+            font-size: 13px; margin-bottom: 10px;
+        }
+        #invite-box .close-btn {
+            position: absolute; top: 10px; right: 14px;
+            cursor: pointer; font-size: 20px; color: #888;
+        }
+
+        #jitsi-container { flex: 1; overflow: hidden; }
+        #jitsi-container iframe { width: 100%; height: 100%; border: none; }
+
+        #status-bar {
+            text-align: center; font-size: 13px; color: #aaa;
+            padding: 4px; background: #0f0f23;
+            border-top: 1px solid #2a2a4a; flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+
+<!-- ── Top bar ───────────────────────────────────────────────────────── -->
+<div id="topbar">
+    <div class="left">
+        <img src="@appOrigin/images/logo.png" class="logo" alt="Logo"
+             onerror="this.style.display='none'" />
+        <div class="room-info">
+            Room: <strong>@Model.RoomName</strong>
+            @if (Model.IsModerator) {
+                <span style="color:#f39c12; font-size:12px; margin-left:6px;">&#9733; Moderator</span>
+            }
+        </div>
+    </div>
+    <div class="right">
+        <button class="btn-small" onclick="toggleInvite()">&#128279; Invite</button>
+        <button class="btn-small btn-leave" onclick="leaveMeeting()">&#128683; Leave</button>
+    </div>
+</div>
+
+<!-- ── Jitsi iFrame ───────────────────────────────────────────────────── -->
+<div id="jitsi-container"></div>
+
+<!-- ── Status bar ────────────────────────────────────────────────────── -->
+<div id="status-bar">Connecting...</div>
+
+<!-- ── Invite overlay ────────────────────────────────────────────────── -->
+<div id="invite-box">
+    <span class="close-btn" onclick="toggleInvite()">&#215;</span>
+    <h3>&#128279; Invite a Friend</h3>
+    <p style="font-size:13px; color:#aaa; margin-bottom:10px;">
+        Share this link. They will join the same room instantly.
+    </p>
+    <input id="invite-link" type="text" readonly />
+    <button class="btn-small" onclick="copyInvite()" style="width:100%; text-align:center;">
+        Copy Link
+    </button>
+    <div id="copy-msg" style="color:#2ecc71; font-size:12px; margin-top:6px; display:none;">
+        Copied to clipboard!
+    </div>
+</div>
+
+<!-- ── Cert-acceptance gate ──────────────────────────────────────────── -->
+<div id="cert-gate" style="display:none; position:fixed; inset:0; background:#0f0f23;
+     display:flex; flex-direction:column; align-items:center; justify-content:center;
+     z-index:9999; padding:24px; text-align:center;">
+    <div style="max-width:480px; background:#16213e; border:1px solid #2a4a7a;
+                border-radius:12px; padding:32px; box-shadow:0 8px 32px rgba(0,0,0,.6);">
+        <div style="font-size:48px; margin-bottom:16px;">🔒</div>
+        <h2 style="color:#fff; margin-bottom:12px;">One-time security step</h2>
+        <p style="color:#aaa; font-size:14px; line-height:1.6; margin-bottom:24px;">
+            Your browser needs to trust the video server's certificate.<br>
+            Click the button below, accept the warning (<strong style="color:#fff;">Advanced → Proceed</strong>),
+            close that tab, then click <strong style="color:#fff;">I've done it</strong>.
+        </p>
+        <a id="cert-link" href="#" target="_blank"
+           style="display:block; padding:12px 24px; background:#2980b9; color:#fff;
+                  border-radius:6px; text-decoration:none; font-weight:600;
+                  margin-bottom:12px; font-size:15px;">
+            🌐 Open certificate page (video server)
+        </a>
+        <button onclick="window.location.reload()"
+                style="width:100%; padding:10px; background:#27ae60; color:#fff;
+                       border:none; border-radius:6px; cursor:pointer;
+                       font-size:14px; font-weight:600;">
+            ✅ I've done it — Join the meeting
+        </button>
+    </div>
+</div>
+
+<!-- ── Jitsi iFrame API — loaded only after cert check ──────────────── -->
+<script>
+(function () {
+    'use strict';
+
+    const ROOM    = '@Html.Raw(Model.RoomName)';
+    const DISPLAY = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Model.DisplayName))';
+    const JWT     = '@Html.Raw(Model.JwtToken)';
+    const ORIGIN  = '@Html.Raw(Model.JitsiOrigin)';
+    const DOMAIN  = ORIGIN.replace(/^https?:\/\//, '');
+    const statusEl = document.getElementById('status-bar');
+
+    // ── Step 1: verify external_api.js is reachable before loading it ────
+    // If the browser hasn't accepted the Jitsi self-signed cert the fetch
+    // fails silently and JitsiMeetExternalAPI is never defined.
+    const certGate   = document.getElementById('cert-gate');
+    const certLink   = document.getElementById('cert-link');
+    const jitsiContainer = document.getElementById('jitsi-container');
+    const apiUrl     = ORIGIN + '/external_api.js';
+
+    certLink.href = ORIGIN;
+
+    fetch(apiUrl, { mode: 'no-cors' })
+        .then(() => loadJitsiScript())
+        .catch(() => showCertGate());
+
+    function showCertGate() {
+        certGate.style.display = 'flex';
+        jitsiContainer.style.display = 'none';
+        statusEl.textContent = 'Waiting for certificate acceptance…';
+    }
+
+    function loadJitsiScript() {
+        certGate.style.display = 'none';
+        jitsiContainer.style.display = '';
+        const s = document.createElement('script');
+        s.src = apiUrl;
+        s.onload  = startMeeting;
+        s.onerror = showCertGate;   // cert was revoked or still not accepted
+        document.head.appendChild(s);
+    }
+
+    function startMeeting() {
+    const options = {
+        roomName:   ROOM,
+        width:      '100%',
+        height:     '100%',
+        parentNode: jitsiContainer,
+        jwt:        JWT,
+
+        userInfo: { displayName: DISPLAY },
+
+        configOverwrite: {
+            startWithAudioMuted: false,
+            startWithVideoMuted: false,
+            enableWelcomePage:   false,
+            prejoinPageEnabled:  false,
+            disableDeepLinking:  true
+        },
+
+        interfaceConfigOverwrite: {
+            DEFAULT_BACKGROUND: '#1a1a2e',
+            TOOLBAR_BUTTONS: [
+                'microphone', 'camera', 'desktop', 'fullscreen',
+                'fodeviceselection', 'hangup', 'chat', 'raisehand',
+                'tileview', 'select-background', 'settings', 'videoquality',
+                'filmstrip', 'feedback', 'stats', 'shortcuts',
+                @(Model.IsModerator ? "'mute-everyone', 'security', 'recording'," : "")
+            ]
+        }
+    };
+
+    let api;
+    try {
+        api = new JitsiMeetExternalAPI(DOMAIN, options);
+    } catch (e) {
+        statusEl.textContent = 'Error: ' + e.message;
+        statusEl.style.color = '#e74c3c';
+        return;
+    }
+
+    api.addEventListener('videoConferenceJoined', () => {
+        statusEl.textContent = 'Connected · ' + ROOM;
+        statusEl.style.color = '#2ecc71';
+    });
+
+    api.addEventListener('videoConferenceLeft', () => { notifyLeave(); window.location.href = '/'; });
+    api.addEventListener('readyToClose',        () => { notifyLeave(); window.location.href = '/'; });
+    api.addEventListener('participantJoined', e  => { statusEl.textContent = (e.displayName || 'Someone') + ' joined'; });
+    api.addEventListener('participantLeft',   ()  => { statusEl.textContent = 'A participant left'; });
+
+    window.leaveMeeting = () => api.executeCommand('hangup');
+
+    window.toggleInvite = function () {
+        const box  = document.getElementById('invite-box');
+        const link = document.getElementById('invite-link');
+        link.value = window.location.origin + '/Meeting/Join/' + ROOM;
+        box.style.display = box.style.display === 'block' ? 'none' : 'block';
+    };
+
+    window.copyInvite = function () {
+        navigator.clipboard.writeText(document.getElementById('invite-link').value).then(() => {
+            const msg = document.getElementById('copy-msg');
+            msg.style.display = 'block';
+            setTimeout(() => msg.style.display = 'none', 2000);
+        });
+    };
+
+    function notifyLeave() {
+        fetch('/Meeting/Leave', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body:    'roomName=' + encodeURIComponent(ROOM)
+        }).catch(() => {});
+    }
+
+    document.addEventListener('click', e => {
+        const box = document.getElementById('invite-box');
+        if (box.style.display === 'block'
+            && !box.contains(e.target)
+            && !e.target.closest('[onclick*="toggleInvite"]')) {
+            box.style.display = 'none';
+        }
+    });
+    } // end startMeeting
+}());
+</script>
+</body>
+</html>

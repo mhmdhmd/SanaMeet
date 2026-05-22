@@ -1,0 +1,108 @@
+@model JitsiApp.Models.JoinMeetingRequest
+@{
+    ViewData["Title"] = "Meetings";
+    var meetings      = ViewBag.Meetings    as IReadOnlyList<JitsiApp.Models.ActiveMeeting> ?? new List<JitsiApp.Models.ActiveMeeting>();
+    var prefilledRoom = ViewBag.PrefilledRoom as string ?? string.Empty;
+    var isLocalhost   = (bool)(ViewBag.IsLocalhost ?? false);
+}
+
+<div class="row g-4 mt-2">
+
+    <!-- ── Create / Join form ──────────────────────────────────────── -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">&#128247; Start or Join a Meeting</h5>
+            </div>
+            <div class="card-body">
+                <form asp-controller="Meeting" asp-action="Join" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label asp-for="RoomName" class="form-label fw-semibold">Room Name</label>
+                        <input asp-for="RoomName"
+                               class="form-control"
+                               placeholder="e.g. team-standup"
+                               value="@prefilledRoom"
+                               required />
+                        <span asp-validation-for="RoomName" class="text-danger small"></span>
+                        <div class="form-text">Share this name with friends to join the same call.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="DisplayName" class="form-label fw-semibold">Your Name</label>
+                        <input asp-for="DisplayName" class="form-control" placeholder="Alice" required />
+                        <span asp-validation-for="DisplayName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label fw-semibold">Email <span class="text-muted fw-normal">(optional)</span></label>
+                        <input asp-for="Email" class="form-control" type="email" placeholder="alice@example.com" />
+                    </div>
+
+                    @if (isLocalhost)
+                    {
+                        <div class="mb-4 form-check">
+                            <input asp-for="IsModerator" class="form-check-input" type="checkbox" />
+                            <label asp-for="IsModerator" class="form-check-label">
+                                Join as moderator
+                                <span class="text-muted small">(can mute / remove participants)</span>
+                            </label>
+                        </div>
+                    }
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            &#127909; Join Meeting
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Active meetings list ────────────────────────────────────── -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">&#128101; Active Rooms</h5>
+                <span class="badge bg-light text-dark">@meetings.Count active</span>
+            </div>
+            <div class="card-body p-0">
+                @if (!meetings.Any())
+                {
+                    <div class="p-4 text-center text-muted">
+                        <p class="mb-0">No active rooms yet. Create one above!</p>
+                    </div>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var m in meetings)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-start py-3">
+                                <div>
+                                    <div class="fw-semibold">&#128994; @m.RoomName</div>
+                                    <div class="text-muted small">
+                                        Started by @m.CreatedBy &bull; @m.CreatedAt.ToLocalTime().ToString("HH:mm")
+                                    </div>
+                                </div>
+                                <form asp-controller="Meeting" asp-action="Join" method="post" class="ms-3">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="RoomName" value="@m.RoomName" />
+                                    <input type="hidden" name="DisplayName" value="Guest" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Quick Join</button>
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

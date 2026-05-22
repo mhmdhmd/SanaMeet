@@ -1,0 +1,50 @@
+# ─── macOS ────────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ─── Editors / IDEs ───────────────────────────────────────────────────────────
+# JetBrains (Rider, IntelliJ, etc.)
+.idea/
+*.sln.iml
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# VS Code
+.vscode/
+
+# ─── Secrets & environment files ──────────────────────────────────────────────
+# Docker Compose env — contains JWT secrets, XMPP passwords, JVB passwords.
+# Copy jitsi-docker/.env.example and fill in your values.
+jitsi-docker/.env
+
+# ASP.NET machine-local overrides (store JwtSecret / LAN IP here instead of
+# committing them in appsettings.json)
+webapp/JitsiApp/appsettings.Local.json
+webapp/JitsiApp/appsettings.*.Local.json
+
+# ─── Generated TLS certificates ───────────────────────────────────────────────
+# Recreated by start.sh for each machine's LAN IP — never commit private keys.
+certs/server.key
+certs/server.crt
+certs/server.pfx
+
+# ─── ASP.NET Core build output ────────────────────────────────────────────────
+webapp/JitsiApp/bin/
+webapp/JitsiApp/obj/
+
+# ─── Docker Compose persistent data ───────────────────────────────────────────
+# Named volumes are managed by Docker; bind-mounted config dirs are generated
+# at runtime and contain machine-specific state.
+jitsi-docker/jitsi-config/
+jitsi-docker/.jitsi-meet-cfg/
+
+# ─── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
